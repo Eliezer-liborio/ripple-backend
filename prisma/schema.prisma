@@ -1,0 +1,148 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// USUÁRIOS
+// ============================================================================
+
+model User {
+  id        String   @id @default(cuid())
+  userId    String   @unique // Username único (ex: joaosilva)
+  name      String
+  email     String?  @unique
+  phone     String?  @unique
+  password  String   // Hash bcrypt
+  avatar    String?  // URL do avatar
+  bio       String?  // Bio do usuário
+  interests String[] @default([]) // Array de interesses
+
+  // Relacionamentos
+  createdExperiences Experience[] @relation("CreatorExperiences")
+  createdVideos      Video[]      @relation("CreatorVideos")
+  followers          Follow[]     @relation("FollowingUser")
+  following          Follow[]     @relation("FollowerUser")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([email])
+  @@index([phone])
+}
+
+// ============================================================================
+// EXPERIÊNCIAS AO VIVO
+// ============================================================================
+
+model Experience {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  category    String   // music, education, entertainment, debate, community
+  tags        String[] @default([])
+  duration    Int      // Duração em minutos
+  isLive      Boolean  @default(false)
+  
+  // Criador
+  creatorId   String
+  creator     User     @relation("CreatorExperiences", fields: [creatorId], references: [id], onDelete: Cascade)
+  creatorName String   // Cache do nome para queries rápidas
+
+  // Estatísticas
+  participants Int @default(0)
+  engagement   Int @default(0)
+  views        Int @default(0)
+
+  // Relacionamentos
+  videos Video[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  startedAt DateTime?
+  endedAt   DateTime?
+
+  @@index([creatorId])
+  @@index([category])
+  @@index([isLive])
+  @@fulltext([title, description]) // Para busca full-text (MySQL/PostgreSQL)
+}
+
+// ============================================================================
+// VÍDEOS
+// ============================================================================
+
+model Video {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  url         String   // URL do vídeo (Cloudinary, YouTube, etc)
+  thumbnail   String?  // URL da thumbnail
+  duration    Int      // Duração em segundos
+  
+  // Criador
+  creatorId   String
+  creator     User     @relation("CreatorVideos", fields: [creatorId], references: [id], onDelete: Cascade)
+  creatorName String   // Cache do nome
+
+  // Experiência (opcional)
+  experienceId String?
+  experience   Experience? @relation(fields: [experienceId], references: [id], onDelete: SetNull)
+
+  // Estatísticas
+  views       Int @default(0)
+  likes       Int @default(0)
+  comments    Int @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([creatorId])
+  @@index([experienceId])
+}
+
+// ============================================================================
+// FOLLOWS (SISTEMA DE SEGUIDORES)
+// ============================================================================
+
+model Follow {
+  id          String   @id @default(cuid())
+  
+  // Quem está seguindo
+  followerId  String
+  follower    User     @relation("FollowerUser", fields: [followerId], references: [id], onDelete: Cascade)
+  
+  // Quem está sendo seguido
+  followingId String
+  following   User     @relation("FollowingUser", fields: [followingId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  // Garantir que não haja duplicatas
+  @@unique([followerId, followingId])
+  @@index([followerId])
+  @@index([followingId])
+}
+
+// ============================================================================
+// REFRESH TOKENS (Para logout e segurança)
+// ============================================================================
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}
